@@ -63,6 +63,7 @@ from water_areas import exclude_water_areas, load_water_areas
 
 log = logging.getLogger(__name__)
 
+
 class UTCFormatter(logging.Formatter):
     def formatTime(self, record: logging.LogRecord, datefmt: str | None = None) -> str:
         ct = datetime.fromtimestamp(record.created, tz=timezone.utc)
@@ -73,7 +74,11 @@ class UTCFormatter(logging.Formatter):
 
 def patch_logging_utc():
     for handler in logging.root.handlers:
-        current_fmt = handler.formatter._fmt if handler.formatter else '[%(asctime)s][%(name)s][%(levelname)s] - %(message)s'
+        current_fmt = (
+            handler.formatter._fmt
+            if handler.formatter
+            else "[%(asctime)s][%(name)s][%(levelname)s] - %(message)s"
+        )
         handler.setFormatter(
             # UTCFormatter(fmt="[%(levelname)s] %(asctime)s | %(name)s | %(message)s")
             UTCFormatter(fmt=current_fmt)
@@ -306,8 +311,8 @@ def get_independent_window_data(
 
 @hydra.main(config_path="../conf", config_name="config.yaml", version_base="1.2")
 # @hydra.main(
-    # config_path="../conf", config_name="config_20260325.yaml", version_base="1.2"
-    # config_path="../conf", config_name="config_ears_check.yaml", version_base="1.2"
+# config_path="../conf", config_name="config_20260325.yaml", version_base="1.2"
+# config_path="../conf", config_name="config_ears_check.yaml", version_base="1.2"
 # )
 def main(cfg: QCconf):
     log_extra = logging.getLogger(name="extra")
@@ -555,7 +560,9 @@ def main(cfg: QCconf):
     t_region0 = time.time()
     # optional reference water areas (docks, estuaries): positions inside them are
     # not flagged by the land/depth checks below. Not configured -> no change.
-    water_areas = load_water_areas(getattr(cfg, "location", {}).get("water_areas", None))
+    water_areas = load_water_areas(
+        getattr(cfg, "location", {}).get("water_areas", None)
+    )
     if getattr(cfg, "location", {}).get("connection", None):
         df_all = intersect_df_region(
             db_credentials=cfg.location.connection,
@@ -632,8 +639,10 @@ def main(cfg: QCconf):
     df_all[Df.FEATURE_QC_FLAG] = qc_flag_config_land_ne_shp.execute(
         df_all, column=Df.FEATURE_QC_FLAG
     )
-    df_all[Df.QC_FLAG] = qc_flag_config_land_ne_shp.execute(
-        df_all, column=Df.FEATURE_QC_FLAG
+    df_all[Df.QC_FLAG] = (
+        df_all[Df.QC_FLAG]
+        .combine(qc_flag_config_land_ne_shp.series_out, max)
+        .astype(CAT_TYPE)
     )
     history_series = update_flag_history_series(
         history_series, qc_flag_config_land_ne_shp
@@ -709,7 +718,7 @@ def main(cfg: QCconf):
     series_dt_velocity_and_acceleration = get_dt_velocity_and_acceleration_series(
         df_all.loc[~qc_flag_config_outlier.bool_series].sort_values(
             Df.TIME
-        )  #  type: ignore
+        )  # type: ignore
     )
 
     ## velocity
