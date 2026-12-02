@@ -1,0 +1,14 @@
+defaults:
+  - conf_base
+  - _self_
+
+location:
+  crs: EPSG:4326
+  time_window: 10min
+  max_dx_dt: 6.89
+  max_ddx_dtdt: 0.15
+  water_areas:
+    - path: resources/zeebrugge_docks.gpkg
+      layer: docks
+      name: Zeebrugge docks
+    - resources/schelde.gpkg   # short form: path only, first layer

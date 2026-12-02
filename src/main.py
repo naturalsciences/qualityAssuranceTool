@@ -59,6 +59,8 @@ from pandassta.sta_requests import (
 )
 from searegion_detection.pandaseavox import intersect_df_region
 
+from water_areas import exclude_water_areas, load_water_areas
+
 log = logging.getLogger(__name__)
 
 class UTCFormatter(logging.Formatter):
@@ -551,6 +553,9 @@ def main(cfg: QCconf):
 
     ## find region
     t_region0 = time.time()
+    # optional reference water areas (docks, estuaries): positions inside them are
+    # not flagged by the land/depth checks below. Not configured -> no change.
+    water_areas = load_water_areas(getattr(cfg, "location", {}).get("water_areas", None))
     if getattr(cfg, "location", {}).get("connection", None):
         df_all = intersect_df_region(
             db_credentials=cfg.location.connection,
@@ -574,7 +579,9 @@ def main(cfg: QCconf):
 
         qc_flag_config_land_region = QCFlagConfig(
             "Region mainland",
-            bool_function=get_bool_land_region,
+            bool_function=exclude_water_areas(
+                get_bool_land_region, water_areas, "Region mainland"
+            ),
             bool_merge_function=max,
             flag_on_true=QualityFlags.BAD,
             flag_on_false=QualityFlags.NO_QUALITY_CONTROL,
@@ -587,7 +594,11 @@ def main(cfg: QCconf):
         get_elev_netcdf(local_folder=Path().absolute().joinpath("resources"))
         qc_flag_config_depth_above_threshold = QCFlagConfig(
             "Depth",
-            bool_function=partial(get_bool_depth_above_treshold, threshold=0.0),
+            bool_function=exclude_water_areas(
+                partial(get_bool_depth_above_treshold, threshold=0.0),
+                water_areas,
+                "Depth",
+            ),
             bool_merge_function=max,
             flag_on_true=QualityFlags.BAD,
             flag_on_false=QualityFlags.NO_QUALITY_CONTROL,
@@ -604,9 +615,14 @@ def main(cfg: QCconf):
     get_ne_10m_shp(local_folder=Path().absolute().joinpath("resources"))
     qc_flag_config_land_ne_shp = QCFlagConfig(
         "Intersect_ne_land_polynomial",
-        bool_function=partial(
-            get_bool_natural_earth_land,
-            path_shp=Path().absolute().joinpath("resources/ne_10m_land.shp"),
+        # Depth_ne_land below only checks rows True here, so it inherits the exception
+        bool_function=exclude_water_areas(
+            partial(
+                get_bool_natural_earth_land,
+                path_shp=Path().absolute().joinpath("resources/ne_10m_land.shp"),
+            ),
+            water_areas,
+            "Intersect_ne_land_polynomial",
         ),
         bool_merge_function=feature_bool_merge_function,
         flag_on_true=QualityFlags.BAD,

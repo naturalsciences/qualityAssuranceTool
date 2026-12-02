@@ -143,6 +143,23 @@ schema = {
             },
             "max_dx_dt": {"type": "float"},
             "max_ddx_dtdt": {"type": "float"},
+            "water_areas": {  # optional reference water polygons (GeoPackage)
+                "type": "list",
+                "nullable": True,
+                "schema": {
+                    "anyof": [
+                        {"type": "string", "empty": False},
+                        {
+                            "type": "dict",
+                            "schema": {
+                                "path": {"type": "string", "required": True, "empty": False},
+                                "layer": {"type": "string", "nullable": True},
+                                "name": {"type": "string", "nullable": True},
+                            },
+                        },
+                    ]
+                },
+            },
         },
     },
     "QC_dependent": {
