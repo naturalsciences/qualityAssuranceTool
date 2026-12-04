@@ -37,7 +37,7 @@ To query the sea region, seavox db is used.
 === Resources folder
 
 External files used by the checks are kept in a `resources` folder: the reference water polygons (see <<Water areas>>), the Natural Earth land polygons and the elevation (netCDF) file.
-Missing files are downloaded into it automatically, so the first run needs network access (e.g. to `github.com` for the water polygons; the water polygons and the `resources` config section are not available in v0.8.14 and earlier).
+Missing files are downloaded into it automatically, so the first run needs network access (e.g. to `github.com` for the water polygons; the water polygons and the `resources` config section are available since v0.9.0).
 
 When running in Docker, mount this folder as a volume (see <<Docker>>), so the files are kept between runs.
 Create the folder on the host before the first run: the container runs with your user id and must be able to write to it.
@@ -50,7 +50,7 @@ mkdir -p resources
 === Config file
 
 To configure the setup parameters, performed tests and values, a configuration file in `yaml` format is required.
-An example can be found on github https://github.com/naturalsciences/qualityAssuranceTool/blob/v0.8.14/conf/config.yaml[config.yaml] (version v0.8.14)
+An example can be found on github https://github.com/naturalsciences/qualityAssuranceTool/blob/v0.9.0/conf/config.yaml[config.yaml] (version v0.9.0)
 
 The `config` folder from this repository can be cloned, without the source code, with
 [source, bash]
@@ -61,7 +61,7 @@ git init
 git remote add -f origin https://github.com/naturalsciences/qualityAssuranceTool.git
 git config core.sparseCheckout true
 echo "conf/" >> .git/info/sparse-checkout
-git pull origin v0.8.14
+git pull origin v0.9.0
 ----
 
 == Installation/executing
@@ -71,14 +71,14 @@ git pull origin v0.8.14
 . create `.env` file with `CONFIG_FOLDER`, `OUTPUT_FOLDER`, `RESOURCES_FOLDER` and
 `QAT_TAG`
 +
-An overview of the tags can be found https://hub.docker.com/r/rbinsbmdc/quality_assurance_tool/tags[here]. It is recommended to use a specific tag (_v0.8.14_ instead of _latest_).
+An overview of the tags can be found https://hub.docker.com/r/rbinsbmdc/quality_assurance_tool/tags[here]. It is recommended to use a specific tag (_v0.9.0_ instead of _latest_).
 +
 [source,bash]
 ----
 CONFIG_FOLDER=$(pwd)/conf/
 OUTPUT_FOLDER=$(pwd)/outputs/
 RESOURCES_FOLDER=$(pwd)/resources/
-QAT_TAG=v0.8.14
+QAT_TAG=v0.9.0
 ----
 . use `keyctl` to store `SENSORS_USER` and `SENSORS_PASS`
 +
@@ -138,13 +138,13 @@ docker run --rm --network=host --user "$(id -u):$(id -g)" --workdir /app -v CONF
     --v RESOURCES_FOLDER:/app/resources:: mounts the folder with external files (see <<Resources folder>>).
     It must be writable for the user set with `--user`: missing files are downloaded into it.
     -e DEV_SENSORS_USER=$DEV_SENSORS_USER -e DEV_SENSORS_PASS=$DEV_SENSORS_PASS:: passes the sensorthings user and password from the env to the container.
-    rbinsbmdc/quality_assurance_tool:TAG:: the image, with a fixed tag, e.g. `v0.8.14`
+    rbinsbmdc/quality_assurance_tool:TAG:: the image, with a fixed tag, e.g. `v0.9.0`
     CONFIG_OVERRIDES:: override parameters through the cli.
 
 .Example docker run command
 [source,bash]
 ----
-docker run --rm --network=host --user "$(id -u):$(id -g)" --workdir /app -v ./conf:/app/conf -v ./outputs:/app/outputs -v ./resources:/app/resources -e DEV_SENSORS_USER=$DEV_SENSORS_USER -e DEV_SENSORS_PASS=$DEV_SENSORS_PASS rbinsbmdc/quality_assurance_tool:v0.8.14 "time.start=2023-06-01 00:00" "time.end=2023-07-01 00:00"
+docker run --rm --network=host --user "$(id -u):$(id -g)" --workdir /app -v ./conf:/app/conf -v ./outputs:/app/outputs -v ./resources:/app/resources -e DEV_SENSORS_USER=$DEV_SENSORS_USER -e DEV_SENSORS_PASS=$DEV_SENSORS_PASS rbinsbmdc/quality_assurance_tool:v0.9.0 "time.start=2023-06-01 00:00" "time.end=2023-07-01 00:00"
 ----
 
 
@@ -233,7 +233,7 @@ WARNING: the layers don't seem to follow the coastlines very accurately. For _in
 
 === Water areas
 
-NOTE: Not available in v0.8.14 and earlier; added after v0.8.14.
+NOTE: Available since v0.9.0.
 
 Reference water polygons (docks, canals, estuaries) can be configured in `location.water_areas`.
 Positions inside these polygons are not flagged by the land checks:
@@ -339,13 +339,13 @@ reset::
 other::
     count_observations::: passed to the data download (`get_all_data`): count the observations of the request
     write_flags_to_json::: `True`: also write the flag patches as json to the output folder
-resources:: (not in v0.8.14 and earlier) external files used by the checks (see <<Resources folder>>).
+resources:: (optional, since v0.9.0) external files used by the checks (see <<Resources folder>>).
 Missing files are downloaded at the start of a run; existing files are used as they are.
 To use new files: change `release` and remove the old files from the folder.
     dir::: folder for the files (default `resources`, relative to the folder the program is started from; `/app/resources` in Docker)
-    release::: base url of the release with the files, e.g. `https://github.com/nvdsteen/waterways/releases/download/data-2026-12-04`. Use a fixed tag, not `latest`.
+    release::: base url of the release with the files, e.g. `https://github.com/nvdsteen/waterways/releases/download/data_2026-12-04`. Use a fixed tag, not `latest`.
     timeout_s::: (optional, default 300) download timeout in seconds
-    files::: one entry per file, with a free name as key:
+    files::: one entry per file, with a free name as key (always with `path`, no short form):
         path:::: where the file is stored, e.g. `${resources.dir}/water_nl_krw.gpkg`
         url:::: (optional) where to download it when missing, e.g. `${resources.release}/water_nl_krw.gpkg`
         layer:::: (optional) layer that must be present; checked after download
@@ -360,10 +360,10 @@ location::
     time_window::: the time window used for the _rolling median_ (outlier detection)
     max_dx_dt::: the maximal velocity of the vessel, used for outlier detection and the velocity check
     max_ddx_dtdt::: the maximal acceleration of the vessel, used for the acceleration check
-    water_areas::: (optional, not in v0.8.14 and earlier) *list* of reference water polygons, see <<Water areas>>:
+    water_areas::: (optional, since v0.9.0) *list* of reference water polygons, see <<Water areas>>. An entry can also be just a path (short form). Unreadable files are logged and skipped; the run continues without them.
         path:::: GeoPackage with the polygons, e.g. `${resources.files.water_nl_krw.path}`
-        layer:::: layer in that file, e.g. `${resources.files.water_nl_krw.layer}`
-        name:::: descriptive name
+        layer:::: (optional, default the first layer) layer in that file, e.g. `${resources.files.water_nl_krw.layer}`
+        name:::: (optional) name used in the logs; default file name and layer
 QC_dependent:: *list* of quantity dependent relations. 2 _checks_ can be performed. If the independent quantity has a quality flag different from _good_, the dependent quantity will get the same label (in the default use case. This can also be changed in the main file).
     independent::: identifier (sensorthings) of independent quantity
     dependent::: identifier(s) (sensorthings) of dependent quantities, comma separated

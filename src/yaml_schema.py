@@ -162,6 +162,27 @@ schema = {
             },
         },
     },
+    "resources": {  # optional external files, downloaded when missing (src/ensure_resources.py)
+        "type": "dict",
+        "nullable": True,
+        "schema": {
+            "dir": {"type": "string", "empty": False},
+            "release": {"type": "string", "empty": False},
+            "timeout_s": {"type": "number", "min": 1},
+            "files": {
+                "type": "dict",
+                "nullable": True,
+                "valuesrules": {
+                    "type": "dict",
+                    "schema": {
+                        "path": {"type": "string", "required": True, "empty": False},
+                        "url": {"type": "string", "nullable": True},
+                        "layer": {"type": "string", "nullable": True},
+                    },
+                },
+            },
+        },
+    },
     "QC_dependent": {
         "type": "list",
         "schema": {
