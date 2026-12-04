@@ -61,6 +61,9 @@ from searegion_detection.pandaseavox import intersect_df_region
 
 from water_areas import exclude_water_areas, load_water_areas
 
+from hydra.utils import to_absolute_path
+from ensure_resources import ensure_resources
+
 log = logging.getLogger(__name__)
 
 
@@ -352,6 +355,7 @@ def main(cfg: QCconf):
     config.filename = Path("outputs/.staconf.ini")
     set_sta_url(cfg.data_api.base_url)
     set_dryrun_var(getattr(cfg.data_api, "dry_run", False))
+    ensure_resources(getattr(cfg, "resources", None), resolve_path=to_absolute_path)
     url_batch = urljoin(cfg.data_api.base_url + "/", "$batch")
 
     auth_tuple = (

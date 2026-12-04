@@ -34,10 +34,23 @@ The project should/will be structured that adding a new algorithm is as simple a
 
 To query the sea region, seavox db is used.
 
+=== Resources folder
+
+External files used by the checks are kept in a `resources` folder: the reference water polygons (see <<Water areas>>), the Natural Earth land polygons and the elevation (netCDF) file.
+Missing files are downloaded into it automatically, so the first run needs network access (e.g. to `github.com` for the water polygons; the water polygons and the `resources` config section are not available in v0.8.14 and earlier).
+
+When running in Docker, mount this folder as a volume (see <<Docker>>), so the files are kept between runs.
+Create the folder on the host before the first run: the container runs with your user id and must be able to write to it.
+
+[source,bash]
+----
+mkdir -p resources
+----
+
 === Config file
 
 To configure the setup parameters, performed tests and values, a configuration file in `yaml` format is required.
-An example can be found on github https://github.com/naturalsciences/qualityAssuranceTool/blob/main/conf/config.yaml[config.yaml]
+An example can be found on github https://github.com/naturalsciences/qualityAssuranceTool/blob/v0.8.14/conf/config.yaml[config.yaml] (version v0.8.14)
 
 The `config` folder from this repository can be cloned, without the source code, with
 [source, bash]
@@ -48,23 +61,24 @@ git init
 git remote add -f origin https://github.com/naturalsciences/qualityAssuranceTool.git
 git config core.sparseCheckout true
 echo "conf/" >> .git/info/sparse-checkout
-git pull origin main
+git pull origin v0.8.14
 ----
 
 == Installation/executing
 
 === Proposed workflow (docker, keyctl)
 
-. create `.env` file with `CONFIG_FOLDER`, `OUTPUT_FOLDER` and
+. create `.env` file with `CONFIG_FOLDER`, `OUTPUT_FOLDER`, `RESOURCES_FOLDER` and
 `QAT_TAG`
 +
-An overview of the tags can be found https://hub.docker.com/r/rbinsbmdc/quality_assurance_tool/tags[here]. It is recommended to use a specific tag (_v0.3_ instead of _latest_).
+An overview of the tags can be found https://hub.docker.com/r/rbinsbmdc/quality_assurance_tool/tags[here]. It is recommended to use a specific tag (_v0.8.14_ instead of _latest_).
 +
 [source,bash]
 ----
 CONFIG_FOLDER=$(pwd)/conf/
 OUTPUT_FOLDER=$(pwd)/outputs/
-QAT_TAG=v0.3
+RESOURCES_FOLDER=$(pwd)/resources/
+QAT_TAG=v0.8.14
 ----
 . use `keyctl` to store `SENSORS_USER` and `SENSORS_PASS`
 +
@@ -84,14 +98,14 @@ It is recommended to specify the exact version and not `latest`. A list can be f
 +
 [source,bash]
 ----
-docker run --rm --network=host --user "$(id -u):$(id -g)" --name qat --workdir /app -v $CONFIG_FOLDER:/app/conf -v $OUTPUT_FOLDER:/app/outputs -e DEV_SENSORS_USER=$(keyctl print $(keyctl search @u user SENSORS_USER)) -e DEV_SENSORS_PASS=$(keyctl print $(keyctl search @u user SENSORS_PASS)) rbinsbmdc/quality_assurance_tool:$QAT_TAG "time.start=$(date --date=$now-'16minutes' +'%Y-%m-%d %H:%M')" "time.end=$(date --date=$now-'1minute' +'%Y-%m-%d %H:%M')"
+docker run --rm --network=host --user "$(id -u):$(id -g)" --name qat --workdir /app -v $CONFIG_FOLDER:/app/conf -v $OUTPUT_FOLDER:/app/outputs -v $RESOURCES_FOLDER:/app/resources -e DEV_SENSORS_USER=$(keyctl print $(keyctl search @u user SENSORS_USER)) -e DEV_SENSORS_PASS=$(keyctl print $(keyctl search @u user SENSORS_PASS)) rbinsbmdc/quality_assurance_tool:$QAT_TAG "time.start=$(date --date=$now-'16minutes' +'%Y-%m-%d %H:%M')" "time.end=$(date --date=$now-'1minute' +'%Y-%m-%d %H:%M')"
 ----
 . IF the run command can only be executed once
 *** change ENTRYPOINT in the `docker run` command
 +
 [source,bash]
 ----
-source .env && docker run -d --rm --entrypoint tail --network=host --user "$(id -u):$(id -g)" --name qat --workdir /app -v $CONFIG_FOLDER:/app/conf -v $OUTPUT_FOLDER:/app/outputs -e DEV_SENSORS_USER=$(keyctl print $(keyctl search @u user SENSORS_USER)) -e DEV_SENSORS_PASS=$(keyctl print $(keyctl search @u user SENSORS_PASS)) rbinsbmdc/quality_assurance_tool -f /dev/null
+source .env && docker run -d --rm --entrypoint tail --network=host --user "$(id -u):$(id -g)" --name qat --workdir /app -v $CONFIG_FOLDER:/app/conf -v $OUTPUT_FOLDER:/app/outputs -v $RESOURCES_FOLDER:/app/resources -e DEV_SENSORS_USER=$(keyctl print $(keyctl search @u user SENSORS_USER)) -e DEV_SENSORS_PASS=$(keyctl print $(keyctl search @u user SENSORS_PASS)) rbinsbmdc/quality_assurance_tool:$QAT_TAG -f /dev/null
 ----
 *** user `docker exec `
 +
@@ -110,7 +124,7 @@ Running container:: a couple of options and flags need to be provided through th
 .Generic docker run command
 [source,bash]
 ----
-docker run --rm --network=host --user "$(id -u):$(id -g)" --workdir /app -v CONFIG_FOLDER:/app/conf -v OUTPUT_FOLDER:/app/outputs -e DEV_SENSORS_USER=$DEV_SENSORS_USER -e DEV_SENSORS_PASS=$DEV_SENSORS_PASS rbinsbmdc/quality_assurance_tool:latest CONFIG_OVERRIDES
+docker run --rm --network=host --user "$(id -u):$(id -g)" --workdir /app -v CONFIG_FOLDER:/app/conf -v OUTPUT_FOLDER:/app/outputs -v RESOURCES_FOLDER:/app/resources -e DEV_SENSORS_USER=$DEV_SENSORS_USER -e DEV_SENSORS_PASS=$DEV_SENSORS_PASS rbinsbmdc/quality_assurance_tool:TAG CONFIG_OVERRIDES
 ----
 
     --network=host:: let container use the host network.
@@ -121,14 +135,16 @@ docker run --rm --network=host --user "$(id -u):$(id -g)" --workdir /app -v CONF
     --v CONFIG_FOLDER:/app/conf:: mounts a folder from the host in the container.
     `CONFIG_FOLDER` needs to be adapted to the path with the `yaml` config file(s).
     --v OUTPUT_FOLDER:/app/outputs:: mounts a folder for the output.
+    --v RESOURCES_FOLDER:/app/resources:: mounts the folder with external files (see <<Resources folder>>).
+    It must be writable for the user set with `--user`: missing files are downloaded into it.
     -e DEV_SENSORS_USER=$DEV_SENSORS_USER -e DEV_SENSORS_PASS=$DEV_SENSORS_PASS:: passes the sensorthings user and password from the env to the container.
-    rbinsbmdc/quality_assurance_tool:latest:: the image
+    rbinsbmdc/quality_assurance_tool:TAG:: the image, with a fixed tag, e.g. `v0.8.14`
     CONFIG_OVERRIDES:: override parameters through the cli.
 
 .Example docker run command
 [source,bash]
 ----
-docker run --rm --network=host --user "$(id -u):$(id -g)" --workdir /app -v ./conf:/app/conf -v ./outputs:/app/outputs -e DEV_SENSORS_USER=$DEV_SENSORS_USER -e DEV_SENSORS_PASS=$DEV_SENSORS_PASS rbinsbmdc/quality_assurance_tool:latest "time.start=2023-06-01 00:00" "time.end=2023-07-01 00:00"
+docker run --rm --network=host --user "$(id -u):$(id -g)" --workdir /app -v ./conf:/app/conf -v ./outputs:/app/outputs -v ./resources:/app/resources -e DEV_SENSORS_USER=$DEV_SENSORS_USER -e DEV_SENSORS_PASS=$DEV_SENSORS_PASS rbinsbmdc/quality_assurance_tool:v0.8.14 "time.start=2023-06-01 00:00" "time.end=2023-07-01 00:00"
 ----
 
 
@@ -162,8 +178,8 @@ docker build  --no-cache -t TAG .
 
 There are multiple options here:
 
-1. (host) systemd --user: see systemd_user/README.adoc for more information
-2. (host) cron
+1. (host) systemd --user
+2. (host) cron: see the `crontab` folder
 3. (container) cron
     - requires adapting the image
     - no parallel processing if interval is shorting than execution time
@@ -172,7 +188,7 @@ There are multiple options here:
 == Quality flags
 
 The available flags are listed http://vocab.nerc.ac.uk/collection/L20/current/[here].
-The _order_/_priority_ of the flags are determined by the order in which they are sorted in the link:src/models/enums.py[enum definition].
+The _order_/_priority_ of the flags are determined by the order in which they are defined in the `QualityFlags` enum of the https://pypi.org/project/pandassta/[pandassta] package (`pandassta.df`).
 
 
 == Additional tools/scripts/files
@@ -214,6 +230,21 @@ A region and sub-region (lowest found level) are associated with the location.
 2. The name is verified to not contain *mainland*. These are marked as bad
 
 WARNING: the layers don't seem to follow the coastlines very accurately. For _internal_ waters in for example Iceland and Greenland, a lot of location return None. These location get a *probably bad* flag.
+
+=== Water areas
+
+NOTE: Not available in v0.8.14 and earlier; added after v0.8.14.
+
+Reference water polygons (docks, canals, estuaries) can be configured in `location.water_areas`.
+Positions inside these polygons are not flagged by the land checks:
+
+* _Region mainland_ and _Depth_ (SeaVox region checks, only run when `location.connection` is configured)
+* _Intersect_ne_land_polynomial_ (Natural Earth land), and therefore also _Depth_ne_land_, which only checks positions flagged by that check.
+
+The other location checks (outliers, velocity, acceleration) are not affected.
+Without `water_areas`, the checks behave as before.
+
+The polygons are built with the https://github.com/nvdsteen/waterways[waterways] script (see <<Data sources>>).
 
 === Locations
 
@@ -257,7 +288,7 @@ If the gradient is outside of a given range, the result is flagged.
 === Dependent
 
 The accuracy, quality or validity of some measurements depends on other quantities.
-To link the independent and dependent values, a difference between the *timestamps* of maximum 0.5 seconds is allowed.
+To link the independent and dependent values, the difference between the *timestamps* may be at most `dt_tolerance` (e.g. `0.5s`, see <<Configuration>>).
 
 There are two possible dependencies:
 
@@ -271,45 +302,98 @@ The flow of a scientific water circuit can be measured correctly to be zero (fla
 
 This project uses hydra for (most) configurations and is done through a yaml file.
 All config files can be found in the `conf` folder.
+Every value can be overridden on the command line, e.g. `"time.start=2023-06-01 00:00"`.
+
+The config files in a folder can be checked with `python src/yaml_schema.py --folder conf`.
 
 time::
-    format::: input format of date/time 
-    start::: datetime (formatted according to time.format) used as left boundary
-    end::: datetime (formatted according to time.format) used as right boundary
+    format::: input format of date/time
+    start::: datetime (formatted according to `time.format`) used as left boundary
+    end::: datetime (formatted according to `time.format`) used as right boundary
     date:::
-        format::: format for the date used in the output folder
+        format:::: format for the date used in the output folder
 hydra::
-    verbose:::
-        Log level (True or \\__main__)
+    verbose::: log level (`True` or `\\__main__`)
     run:::
-        dir::: output dir
+        dir:::: output dir
 data_api::
     base_url::: url to the sensorthings instance
-    things::: 
+    dry_run::: `True`: do not write flags to the database (optional, default `False`)
+    auth:::
+        username:::: user name for writing flags, e.g. `${oc.env:DEV_SENSORS_USER,""}`
+        passphrase:::: password, e.g. `${oc.env:DEV_SENSORS_PASS,""}`
+    things:::
         id:::: thing identifier (integer)
     filter:::
-        phenomenonTime:::: 
-            format::::: expression how time/date is formatted (for example"%Y-%m-%d %H:%M" )
-            range::::: start and end date/time following specified format
+        phenomenonTime::::
+            format;; expression how time/date is formatted (for example `"%Y-%m-%d %H:%M"`)
+            range;; start and end date/time following specified format
+        Datastreams::::
+            ids;; *list* of datastream ids to check (optional; all datastreams of the thing when absent)
+reset::
+    overwrite_flags::: `True`: start from _no quality control_ in the dataframe, ignoring existing flags
+    observation_flags::: `True`: reset the observation flags in the database
+    feature_flags::: `True`: reset the feature flags in the database
+    exit::: `True`: stop after the reset (currently only together with `feature_flags`)
+    overwrite_feature_flags::: (optional, default `True`) feature flags of the Natural Earth land check replace existing ones instead of keeping the worst
+other::
+    count_observations::: passed to the data download (`get_all_data`): count the observations of the request
+    write_flags_to_json::: `True`: also write the flag patches as json to the output folder
+resources:: (not in v0.8.14 and earlier) external files used by the checks (see <<Resources folder>>).
+Missing files are downloaded at the start of a run; existing files are used as they are.
+To use new files: change `release` and remove the old files from the folder.
+    dir::: folder for the files (default `resources`, relative to the folder the program is started from; `/app/resources` in Docker)
+    release::: base url of the release with the files, e.g. `https://github.com/nvdsteen/waterways/releases/download/data-2026-12-04`. Use a fixed tag, not `latest`.
+    timeout_s::: (optional, default 300) download timeout in seconds
+    files::: one entry per file, with a free name as key:
+        path:::: where the file is stored, e.g. `${resources.dir}/water_nl_krw.gpkg`
+        url:::: (optional) where to download it when missing, e.g. `${resources.release}/water_nl_krw.gpkg`
+        layer:::: (optional) layer that must be present; checked after download
 location::
-    connection:::
+    connection::: (optional) SeaVox database; the region checks (_Region nan_, _Region mainland_, _Depth_) only run when this is set
         database:::: postgresql database name
-        user:::: user name 
+        user:::: user name
         host:::: hostname
         port:::: port that is used
         passphrase:::: passphrase for user
-    crs::: crs of db (EPS:4326)
-    time_window::: The time window used for the _rolling median_.
-    max_dx_dt::: The maximal velocity of the vessel, used for outlier detection.
-QC_dependent:: *list* if quantity dependent relations. 2 _checks_ can be performed. If the independent quantity has a quality flag different from _good_, the dependent quantity wil get the same label (in the default use case. This can also be changed in the main file). 
+    crs::: crs of the positions (`EPSG:4326`)
+    time_window::: the time window used for the _rolling median_ (outlier detection)
+    max_dx_dt::: the maximal velocity of the vessel, used for outlier detection and the velocity check
+    max_ddx_dtdt::: the maximal acceleration of the vessel, used for the acceleration check
+    water_areas::: (optional, not in v0.8.14 and earlier) *list* of reference water polygons, see <<Water areas>>:
+        path:::: GeoPackage with the polygons, e.g. `${resources.files.water_nl_krw.path}`
+        layer:::: layer in that file, e.g. `${resources.files.water_nl_krw.layer}`
+        name:::: descriptive name
+QC_dependent:: *list* of quantity dependent relations. 2 _checks_ can be performed. If the independent quantity has a quality flag different from _good_, the dependent quantity will get the same label (in the default use case. This can also be changed in the main file).
     independent::: identifier (sensorthings) of independent quantity
-    dependent::: identifier (sensorthings) of dependent quantity
+    dependent::: identifier(s) (sensorthings) of dependent quantities, comma separated
+    dt_tolerance::: maximum time difference to link independent and dependent observations, e.g. `0.5s`
+    dt_stabilization::: (optional) after the independent quantity returns within its range, dependent observations stay flagged _bad_ during this period, e.g. `20min`
+    max_allowed_downtime::: (with `dt_stabilization`) shorter periods outside the range do not restart the stabilization period, e.g. `10min`
     QC::: type of quality check (only range is implemented)
-        range:::: list of *2* values (min, max)
-QC:: _normal_ quality checks. only two are defined: range and gradient
-    name::: the *name* of the observed feature
-    range::: expected range of the feature values
-    gradient::: expected range of the *gradient*.
+        range:::: list of *2* values (min, max) for the independent quantity
+QC:: *list* of _normal_ quality checks, one entry per datastream:
+    id::: the datastream id
+    range::: (optional) expected range of the values: list of *2* values (min, max)
+    gradient::: (optional) expected range of the *gradient* (min, max)
+    zscore::: (optional) expected range of the *z-score* (min, max)
+
+== Data sources
+
+=== Water polygons (land check)
+
+The <<Water areas>> check uses GeoPackages with water polygons.
+They are built by the https://github.com/nvdsteen/waterways[waterways] script and published on its https://github.com/nvdsteen/waterways/releases[releases].
+The release used is set in `resources.release` (see <<Configuration>>).
+
+Flanders (`water_exceptions.gpkg`):: Bron: Grootschalig Referentie Bestand Vlaanderen, Digitaal Vlaanderen. +
+Licence: https://www.vlaanderen.be/digitaal-vlaanderen/onze-diensten-en-platformen/basiskaart-vlaanderen-grb/grb-downloaden-bestellen[Gratis open data licentie Vlaanderen v1.02].
+Netherlands (`water_nl_krw.gpkg`):: KRW Oppervlaktewaterlichamen (INSPIRE geharmoniseerd), Informatiehuis Water, via PDOK. +
+Licence: public domain (https://data.overheid.nl/dataset/54046-krw-oppervlaktewaterlichamen--inspire-geharmoniseerd-[data.overheid.nl]).
+
+The source and licence information is also stored in the metadata of each GeoPackage.
+
+NOTE: The license of this repository (see <<License>>) applies to the code only, not to these data.
 
 == License
 
@@ -320,13 +404,13 @@ run multiple docker containers with different time periods
 [source,bash]
 ----
 source .env
-for f in $(seq -f "%02g" 1 11); do docker run --rm --network=host -v ./conf:/app/conf -v ./outputs:/app/outputs -e DEV_SENSORS_USER=$DEV_SENSORS_USER -e DEV_SENSORS_PASS=$DEV_SENSORS_PASS qc_sensorthings "time.start=2023-$((f))-01" "time.end=2023-$((f+1))-15"; done
+for f in $(seq -f "%02g" 1 11); do docker run --rm --network=host -v ./conf:/app/conf -v ./outputs:/app/outputs -v ./resources:/app/resources -e DEV_SENSORS_USER=$DEV_SENSORS_USER -e DEV_SENSORS_PASS=$DEV_SENSORS_PASS qc_sensorthings "time.start=2023-$((f))-01" "time.end=2023-$((f+1))-15"; done
 ----
 
 [source,bash]
 ----
 source .env
-for f in $(seq -f "%02g" 1 11); do fp1=$((f+1)); ff=$(printf "%02d" $f); fp1f=$(printf "%02d" $fp1); docker run --rm --name=QC_$ff --network=host -v ./conf:/app/conf -v ./outputs:/app/outputs -e DEV_SENSORS_USER=$DEV_SENSORS_USER -e DEV_SENSORS_PASS=$DEV_SENSORS_PASS qc_sensorthings "time.start=2023-$ff-01" "time.end=2023-$fp1f-15"; done
+for f in $(seq -f "%02g" 1 11); do fp1=$((f+1)); ff=$(printf "%02d" $f); fp1f=$(printf "%02d" $fp1); docker run --rm --name=QC_$ff --network=host -v ./conf:/app/conf -v ./outputs:/app/outputs -v ./resources:/app/resources -e DEV_SENSORS_USER=$DEV_SENSORS_USER -e DEV_SENSORS_PASS=$DEV_SENSORS_PASS qc_sensorthings "time.start=2023-$ff-01" "time.end=2023-$fp1f-15"; done
 ----
 ////
 
